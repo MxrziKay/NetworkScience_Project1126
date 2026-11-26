@@ -1,0 +1,11 @@
+language,strategy,AUC
+ENGB,random_mean,0.4410476955805616
+ENGB,static_degree,0.162068473739479
+ENGB,adaptive_degree,0.1317625706687429
+ENGB,approx_betweenness,0.1914460366149771
+ENGB,external_community_degree,0.1959965597395314
+DE,random_mean,0.4794382228223198
+DE,static_degree,0.2899028936326479
+DE,adaptive_degree,0.2292658302990365
+DE,approx_betweenness,0.2944556801997215
+DE,external_community_degree,0.3078255306245053

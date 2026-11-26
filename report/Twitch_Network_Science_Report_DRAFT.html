@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Twitch Network Science MSc Report (Draft)</title>
+  <style>
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <link rel="stylesheet" href="report.css" />
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Twitch Network Science MSc Report (Draft)</h1>
+</header>
+<section
+id="structural-analysis-and-robustness-of-twitch-social-networks"
+class="cover">
+<h1>Structural Analysis and Robustness of Twitch Social Networks</h1>
+<h2
+id="the-role-of-hubs-degree-structure-and-community-bridges-in-english--and-german-language-networks">The
+Role of Hubs, Degree Structure, and Community Bridges in English- and
+German-Language Networks</h2>
+<p><strong>ELTE — Data Science MSc | Network Science Project | Fall
+2026</strong></p>
+<p><strong>Team members:</strong> [INSERT NAMES]<br />
+<strong>Submission:</strong> 26 November 2026<br />
+<strong>Dataset:</strong> SNAP Twitch Social Networks (MUSAE), May 2018
+snapshot</p>
+<h3 id="abstract">Abstract</h3>
+<p>We investigate how different targeting rules affect the structural
+robustness of two real-world Twitch friendship networks, ENGB (7,126
+nodes and 35,324 edges) and DE (9,498 nodes and 153,138 edges). We first
+measure degree heterogeneity, density, clustering, shortest-path
+structure, assortativity, and Louvain communities; next, we compare each
+graph against Erdős–Rényi and Barabási–Albert baselines. The focused
+experiment systematically removes nodes at random, by initial degree, by
+adaptively updated degree, by approximately estimated betweenness, and
+by cross-community degree. Fragmentation is tracked by the largest
+connected component (LCC) relative to the initial number of users. The
+English-language network loses connectivity substantially faster than
+the German-language network in the unmodified data: at 20% removal by
+initial degree, the relative LCC is 0.429 versus 0.671. However, the
+German network has over three times the average degree; a controlled
+edge-thinning sensitivity analysis shows that this difference cannot be
+interpreted as a purely community-driven effect. The findings
+demonstrate both the utility and limitations of graph-theoretic attack
+experiments on static platform data.</p>
+<p><strong>Keywords:</strong> Network robustness; Twitch; social
+networks; targeted attack; preferential attachment; community structure;
+assortativity.</p>
+</section>
+<div class="pb">
+
+</div>
+<h1 id="introduction-and-research-question">1. Introduction and Research
+Question</h1>
+<p>Network science provides a way to quantify how local relationships
+create global connectivity. On a platform such as Twitch, an undirected
+friendship graph captures one specific relationship among accounts.
+High-degree users may connect many others, while users lying between
+densely linked groups can be important for keeping distant parts of the
+graph mutually reachable. These concepts can be operationalized and
+tested, while recognizing that a friendship edge is not the same as an
+observed communication, view, influence, or traffic flow.</p>
+<p>Our primary research question is:</p>
+<blockquote>
+<p><strong>How do degree heterogeneity, community organization and the
+targeting rule shape the structural vulnerability of English- and
+German-language Twitch friendship networks?</strong></p>
+</blockquote>
+<p>We test three descriptive hypotheses. <strong>H1:</strong> removing
+high-degree users fragments each network more rapidly than removing an
+equal fraction of users uniformly at random. <strong>H2:</strong>
+adaptively re-evaluating degree after each deletion can be more
+destructive than a one-time initial-degree ranking, and bridge-oriented
+rankings may differ. <strong>H3:</strong> language networks exhibit
+different attack-tolerance profiles, but those differences must be
+interpreted in light of their distinct average degrees, densities and
+degree sequences.</p>
+<p>The objective is not to determine which accounts are malicious, to
+perform an intervention on Twitch, or to infer actual behavior. The
+graph experiment is a counterfactual study of <strong>topological
+connectivity</strong> under explicitly defined deletions. This
+distinction governs all interpretations below.</p>
+<h2 id="theoretical-motivation">1.1 Theoretical motivation</h2>
+<p>Two generative reference models help distinguish a generic
+random-link baseline from a hub-forming growth mechanism. Erdős–Rényi
+<code>G(n,m)</code> fixes the number of nodes and randomly places
+exactly <code>m</code> edges. The Barabási–Albert model creates a
+growing network through preferential attachment, favoring already
+well-connected nodes. Neither is a full generative explanation for
+Twitch; comparing their expected and observed statistics reveals which
+structural regularities they capture and which they miss. Degree-degree
+correlations and node-removal percolation further connect local
+structure with potential global failure.</p>
+<div class="pb">
+
+</div>
+<h1 id="dataset-and-graph-construction">2. Dataset and Graph
+Construction</h1>
+<p>The source is the public <strong>Stanford SNAP Twitch Social
+Networks</strong> archive (<code>twitch.zip</code>), which includes six
+language-based mutual-friendship networks collected in May 2018 and
+auxiliary user attributes and feature JSON files. Following the archive
+README, a node represents a Twitch user, and an undirected edge
+represents a <strong>mutual friendship relation</strong> in the sampled
+platform graph. The archive is not a complete longitudinal Twitch
+interaction log. We focus on ENGB (English) and DE (German), retaining
+ES, FR, PTBR and RU for descriptive context.</p>
+<p><strong>Graph definition.</strong> Let <code>G = (V,E)</code> be a
+simple, unweighted and undirected graph. Vertex labels are integers in
+the <code>new_id</code> column of each
+<code>musae_&lt;LANG&gt;_target.csv</code>; edges come from
+<code>from</code> and <code>to</code> in
+<code>musae_&lt;LANG&gt;_edges.csv</code>. The separate <code>id</code>
+user-table column is not an endpoint identifier. We remove self-loops if
+present, collapse duplicate undirected edges through
+<code>nx.Graph</code>, and add every validated <code>new_id</code> as a
+node so accounts with zero observed friendships would still be
+represented. Language networks are analyzed separately; we do not assume
+that integers are shared identities across languages.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Validation / size</th>
+<th style="text-align: right;">ENGB</th>
+<th style="text-align: right;">DE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Raw user records / unique
+<code>new_id</code></td>
+<td style="text-align: right;">7,126 / 7,126</td>
+<td style="text-align: right;">9,498 / 9,498</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Raw edge records / cleaned edges</td>
+<td style="text-align: right;">35,324 / 35,324</td>
+<td style="text-align: right;">153,138 / 153,138</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Self-loops in source</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Duplicate directed rows</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Missing values in selected user
+fields</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Connected components at baseline</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+</tbody>
+</table>
+<p>In the separate French descriptive check, two duplicate
+<code>new_id</code> user rows were found; they were deduplicated before
+counting its 6,549 unique users. This issue does <strong>not</strong>
+affect the ENGB–DE graphs used for the core experiments. We retain the
+network as a single undirected snapshot and do not create unsupported
+edge weights from <code>views</code>, <code>days</code>, or
+<code>partner</code> attributes. User-level information is excluded from
+published aggregate result tables.</p>
+<p><strong>Data and ethics.</strong> The dataset comprises sampled
+friendship topology and cannot by itself identify the full Twitch
+population, predict influence or establish user motives. The repository
+contains source links and instructions rather than redistributing the
+ZIP. Original SNAP authors are acknowledged in the reference list.</p>
+<div class="pb">
+
+</div>
+<h1 id="analysis-protocol-and-metrics">3. Analysis Protocol and
+Metrics</h1>
+<p>Our workflow is deterministic conditional on a random seed: read and
+validate archive data; construct each graph; calculate descriptive
+metrics; detect communities; simulate independent theoretical baselines;
+run removal strategies; evaluate additional null and sensitivity
+analyses; save CSV results and figures. All scripts use Python,
+NetworkX, NumPy, pandas and matplotlib, with seed 42 and documented
+offsets.</p>
+<p>For a simple undirected graph with <code>N</code> nodes and
+<code>M</code> edges, we compute mean degree <code>⟨k⟩=2M/N</code> and
+density <code>2M/[N(N−1)]</code>. We measure the fraction of closed
+local wedges as <strong>mean local clustering</strong>, the global
+transitivity, maximum degree, and degree variation. We use the Pearson
+degree assortativity coefficient <code>r</code>, whose negative values
+indicate a tendency for high-degree endpoints to connect to relatively
+low-degree endpoints. Its magnitude is a descriptive association, not a
+causal account of why links were created.</p>
+<p>Connected components are determined exactly. Because exact all-pairs
+shortest paths and exact diameter are expensive on dense graphs, mean
+shortest-path length is <strong>estimated from 64 uniformly sampled
+source vertices</strong>, calculating shortest-path distances to all
+reachable vertices from each selected source. We also report the largest
+eccentricity observed from these sources as a <strong>lower bound on the
+true diameter</strong>, not an exact value. This is a justified
+approximation rather than an omission of the distance concepts.</p>
+<p>We apply seeded Louvain community detection
+(<code>nx.community.louvain_communities</code>) and report community
+count, modularity and the proportion of edges whose endpoints belong to
+different detected communities. The groups are algorithmically detected
+modules and are <strong>not</strong> independently verified audience
+categories. Global shortest paths are not necessarily actual movement
+paths, and high degree or betweenness need not imply user influence.</p>
+<h2 id="experimental-reproducibility">3.1 Experimental
+reproducibility</h2>
+<p>Random node removal uses <strong>24 independent permutations</strong>
+for each empirical graph. Model comparison uses three independent ER and
+three independent BA networks per language. Approximate betweenness uses
+96 sampled source vertices. Reference-model mean local clustering uses
+30,000 sampled node-wedges per realization (the empirical mean
+clustering is calculated exactly). Robustness under any particular full
+deletion order is computed exactly with a reverse-insertion union-find
+procedure and checked against brute-force component calculations on
+small test networks.</p>
+<div class="pb">
+
+</div>
+<h1 id="structural-properties-of-the-empirical-networks">4. Structural
+Properties of the Empirical Networks</h1>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Statistic</th>
+<th style="text-align: right;">ENGB</th>
+<th style="text-align: right;">DE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Number of nodes <code>N</code></td>
+<td style="text-align: right;">7,126</td>
+<td style="text-align: right;">9,498</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Number of edges <code>M</code></td>
+<td style="text-align: right;">35,324</td>
+<td style="text-align: right;">153,138</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Mean degree</td>
+<td style="text-align: right;">9.914</td>
+<td style="text-align: right;">32.246</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Density</td>
+<td style="text-align: right;">0.001391</td>
+<td style="text-align: right;">0.003395</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Maximum degree</td>
+<td style="text-align: right;">720</td>
+<td style="text-align: right;">4,259</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Degree coefficient of variation</td>
+<td style="text-align: right;">2.238</td>
+<td style="text-align: right;">2.630</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Mean local clustering</td>
+<td style="text-align: right;">0.131</td>
+<td style="text-align: right;">0.201</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Transitivity</td>
+<td style="text-align: right;">0.042</td>
+<td style="text-align: right;">0.047</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Degree assortativity <code>r</code></td>
+<td style="text-align: right;">−0.122</td>
+<td style="text-align: right;">−0.115</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sampled mean shortest-path length</td>
+<td style="text-align: right;">3.702</td>
+<td style="text-align: right;">2.806</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Observed diameter <strong>lower
+bound</strong></td>
+<td style="text-align: right;">≥9</td>
+<td style="text-align: right;">≥7</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Connected components</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+</tbody>
+</table>
+<p>Both graphs are globally connected in the source snapshot and contain
+high-degree hubs. The German graph has approximately <strong>3.25 times
+the average degree</strong> of the English graph, a fact that has direct
+implications for robustness comparisons. DE also has a higher maximum
+degree, but max degree alone does not summarize redundancy or
+robustness. Degree coefficient of variation exceeds two in both cases,
+showing strong heterogeneity relative to a graph with narrowly
+concentrated degrees.</p>
+<p>The difference between <em>mean local clustering</em> (0.131 and
+0.201) and <em>transitivity</em> (0.042 and 0.047) is a reminder that
+these are <strong>different statistical summaries</strong>, with
+distinct weighting of nodes and connected triples. A social network can
+have tightly clustered local groups while retaining relatively low
+global density.</p>
+<p>The path estimates suggest that the more connected DE graph has
+shorter typical distances than ENGB. Source sampling uncertainty is
+approximately 0.065 for ENGB and 0.049 for DE as estimated from
+across-source standard errors. Because the 64 source summaries are not
+wholly independent of each other, these are diagnostic sampling errors,
+not population-wide confidence intervals. Exact graph diameters were not
+computed and should not be invented from the lower bounds.</p>
+<p>Across all six language graphs the initial connected-component count
+is one, and the degree assortativity coefficient is negative. The
+broader language statistics appear in
+<code>results/all_languages_overview.csv</code>; our substantive
+comparisons remain limited to ENGB and DE.</p>
+<div class="pb">
+
+</div>
+<h1 id="community-structure-and-visual-evidence">5. Community Structure
+and Visual Evidence</h1>
+<figure>
+<img src="../figures/figure_5_community_ego_views.png"
+alt="Representative ego-network views, colored by Louvain community; node IDs deliberately omitted." />
+<figcaption aria-hidden="true">Representative ego-network views, colored
+by Louvain community; node IDs deliberately omitted.</figcaption>
+</figure>
+<p><em>Figure 1. Representative 131-node ego-network samples around the
+highest-degree user in each graph. Each color is an algorithmically
+assigned Louvain community. These layouts visualize a sample and do not
+represent the entire graph.</em></p>
+<p>For ENGB, Louvain detects <strong>17 communities</strong> with
+modularity <strong>0.451</strong>. Approximately <strong>43.4%</strong>
+of its edges join vertices in different Louvain communities. For DE, the
+same procedure detects <strong>10 communities</strong>, with modularity
+<strong>0.295</strong> and <strong>55.0%</strong> cross-community edges.
+These differences are consistent with stronger algorithmic
+compartmentalization in ENGB, although group counts and modularity
+depend on resolution, topology, random seed and the method’s
+assumptions.</p>
+<p>At an individual level, the two roles studied here are not identical.
+A <strong>hub</strong> has many immediate connections, whereas a
+potential <strong>broker</strong> may lie on many short paths or
+participate in edges crossing community partitions. To distinguish them,
+we compare attack rankings based on raw degree, sampled betweenness and
+the number of a node’s edges leaving its Louvain community. For the top
+50 nodes, degree and betweenness rankings overlap in <strong>30
+cases</strong> in each graph, while degree and cross-community-degree
+rankings overlap in <strong>41 of 50</strong> for ENGB and <strong>46 of
+50</strong> for DE. Thus the bridge-oriented lists are related to the
+degree hubs but not identical.</p>
+<p>The visualization and metrics alone do not prove which metric will
+produce the greatest fragmentation. That is the question tested by the
+targeted-deletion experiments in Section 8.</p>
+<div class="pb">
+
+</div>
+<h1 id="theoretical-models-er-and-ba">6. Theoretical Models: ER and
+BA</h1>
+<p><strong>Erdős–Rényi (<code>G(n,m)</code>).</strong> We independently
+generate a graph with the same number of nodes and <strong>exactly the
+same number of edges</strong> as each empirical graph. In a sparse ER
+ensemble, edges are placed without additional preference and the degree
+distribution is comparatively narrow. This is a baseline for identifying
+clustering and degree heterogeneity above random-link expectations.</p>
+<p><strong>Barabási–Albert (<code>BA</code>).</strong> Growth with
+preferential attachment provides a hub-producing mechanism. We choose an
+integer attachment parameter near <code>M/N</code>: <code>m=5</code> for
+ENGB and <code>m=16</code> for DE. This matches mean degree only
+approximately, and BA generation is not a fitted history of Twitch.
+Three independent realizations of each baseline are used to avoid making
+a conclusion from a single lucky graph.</p>
+<table style="width:100%;">
+<colgroup>
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Measure</th>
+<th style="text-align: right;">ENGB empirical</th>
+<th style="text-align: right;">ENGB ER mean</th>
+<th style="text-align: right;">ENGB BA mean</th>
+<th style="text-align: right;">DE empirical</th>
+<th style="text-align: right;">DE ER mean</th>
+<th style="text-align: right;">DE BA mean</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Mean degree</td>
+<td style="text-align: right;">9.914</td>
+<td style="text-align: right;">9.914</td>
+<td style="text-align: right;">9.993</td>
+<td style="text-align: right;">32.246</td>
+<td style="text-align: right;">32.246</td>
+<td style="text-align: right;">31.946</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Mean local clustering</td>
+<td style="text-align: right;"><strong>0.1309</strong></td>
+<td style="text-align: right;">~0.0015</td>
+<td style="text-align: right;">~0.0089</td>
+<td style="text-align: right;"><strong>0.2009</strong></td>
+<td style="text-align: right;">~0.0032</td>
+<td style="text-align: right;">~0.0168</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Max degree</td>
+<td style="text-align: right;"><strong>720</strong></td>
+<td style="text-align: right;">~23</td>
+<td style="text-align: right;">~338</td>
+<td style="text-align: right;"><strong>4,259</strong></td>
+<td style="text-align: right;">~56</td>
+<td style="text-align: right;">~635</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Assortativity</td>
+<td style="text-align: right;">−0.122</td>
+<td style="text-align: right;">~−0.002</td>
+<td style="text-align: right;">~−0.031</td>
+<td style="text-align: right;">−0.115</td>
+<td style="text-align: right;">~−0.001</td>
+<td style="text-align: right;">~−0.011</td>
+</tr>
+</tbody>
+</table>
+<figure>
+<img src="../figures/figure_4_model_comparisons.png"
+alt="Theoretical model comparisons." />
+<figcaption aria-hidden="true">Theoretical model
+comparisons.</figcaption>
+</figure>
+<p><em>Figure 2. Empirical graphs, three ER baselines and three BA
+baselines. Model clustering is sampled and approximate; plotted error
+bars are omitted, so see the CSV for replicate values.</em></p>
+<p>Neither ER nor the standard BA model matches empirical clustering. BA
+produces more heterogeneous degrees than ER, but it still substantially
+underestimates the largest observed hubs in both graphs. For example, DE
+has a maximum degree of 4,259, versus approximately 635 in the three BA
+realizations. The mismatch shows that degree-only preferential
+attachment is an incomplete <em>description</em> of this snapshot. It
+does <strong>not</strong> prove that preferential attachment did or did
+not occur during Twitch network formation.</p>
+<div class="pb">
+
+</div>
+<h1 id="degree-distribution-what-we-canand-cannotconclude">7. Degree
+Distribution: What We Can—and Cannot—Conclude</h1>
+<figure>
+<img src="../figures/figure_1_degree_distributions.png"
+alt="Empirical degree PMF and CCDF." />
+<figcaption aria-hidden="true">Empirical degree PMF and
+CCDF.</figcaption>
+</figure>
+<p><em>Figure 3. Empirical probability mass function and complementary
+cumulative degree distribution (CCDF), both with logarithmic axes. The
+observed extreme-degree tails motivate model comparison but are not
+power-law goodness-of-fit evidence.</em></p>
+<p>The empirical PMF and CCDF reveal strong degree heterogeneity,
+visible in both networks. The CCDF is defined as <code>P(K ≥ k)</code>
+and is less noisy than a raw histogram in regions where only a few
+observations have extremely high degree. In the standard BA limit,
+preferential attachment produces a tail with exponent <code>γ=3</code>;
+ER has a much narrower distribution under corresponding sparse regimes.
+Our finite Twitch data are not guaranteed to follow either
+distribution.</p>
+<p>A straight-looking tail in log–log coordinates is
+<strong>insufficient</strong> to establish a statistically convincing
+scale-free network. A formal claim would require estimating a discrete
+power-law tail and lower cutoff, testing fit quality, comparing
+alternatives such as lognormal or truncated power-law tails, and
+quantifying finite-size effects. For this project, we use the degree
+distributions as empirical evidence of heterogeneity and compare them
+with the ER/BA generative benchmarks. We deliberately <strong>do not
+report an unsupported power-law exponent</strong> for Twitch.</p>
+<p>The distinction matters when interpreting robustness. Networks can
+have hubs without being described by one universal degree exponent. In
+turn, two graphs with heterogeneous degree distributions can have
+markedly different component-size responses to deletion because of
+connectivity redundancy, community structure, degree-degree correlations
+and average degree.</p>
+<div class="pb">
+
+</div>
+<h1 id="focused-investigation-node-removal-robustness">8. Focused
+Investigation: Node-Removal Robustness</h1>
+<p>We simulate a hypothetical loss of accounts and associated friendship
+edges. For any removal fraction <code>f</code>, let <code>G_f</code>
+denote the graph after removing the first <code>round(fN)</code> nodes
+in a specified order. The response is:</p>
+<p><strong><code>S(f) = |LCC(G_f)| / N_original</code></strong>,</p>
+<p>where the denominator is the initial number of users, not the current
+surviving nodes. AUC is the numerical integral of <code>S(f)</code> from
+<code>0</code> to <code>1</code>; <strong>larger AUC indicates better
+retention of global connectivity</strong> for that attack process. Every
+curve is exact for its prescribed order, including those based on
+approximated centrality rankings.</p>
+<p>Five strategies are defined precisely:</p>
+<ol type="1">
+<li><strong>Random:</strong> a uniformly randomized full order,
+independently repeated 24 times; report mean and standard
+deviation.</li>
+<li><strong>Static degree:</strong> sort all nodes descending by
+<strong>initial</strong> degree, break ties by archive-local node
+integer; never re-rank.</li>
+<li><strong>Adaptive degree:</strong> at each step remove the node with
+greatest <strong>current</strong> degree; after removal update affected
+neighbor degrees.</li>
+<li><strong>Betweenness:</strong> rank once by sampled
+<code>nx.betweenness_centrality(k=96,seed=42)</code>; this is
+approximate and may miss critical brokers.</li>
+<li><strong>Cross-community degree:</strong> rank once by the number of
+edges connecting the node to nodes assigned to other baseline Louvain
+communities.</li>
+</ol>
+<p>The reverse-addition disjoint-set method constructs the sequence of
+largest-component sizes by adding nodes in reverse deletion order and
+joining active neighboring components. This produces an exact curve for
+a fixed permutation in nearly linear time, avoiding thousands of
+repeated connected-component searches. It is separately unit-tested
+against brute-force node deletions on small graphs.</p>
+<p><strong>Scope.</strong> Removing an account from a static friendship
+graph is a structural experiment; we do not model the platform’s
+algorithms, moderation decisions, user replacement, messaging, or
+dynamic edge formation. Random deletion trials provide a Monte Carlo
+reference, not an external failure probability.</p>
+<div class="pb">
+
+</div>
+<h1 id="robustness-results-and-interpretation">9. Robustness Results and
+Interpretation</h1>
+<figure>
+<img src="../figures/figure_2_robustness_strategies.png"
+alt="Random, static and adaptive degree, approximate betweenness and cross-community removal curves." />
+<figcaption aria-hidden="true">Random, static and adaptive degree,
+approximate betweenness and cross-community removal curves.</figcaption>
+</figure>
+<p><em>Figure 4. Mean random-removal trajectory and four targeted
+deletion strategies. For readability the plot shows 0–50% node removal;
+full 0–100% trajectories are saved and used for AUC.</em></p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Strategy</th>
+<th style="text-align: right;">ENGB LCC at 20%</th>
+<th style="text-align: right;">DE LCC at 20%</th>
+<th style="text-align: right;">ENGB AUC</th>
+<th style="text-align: right;">DE AUC</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Random (mean)</td>
+<td style="text-align: right;">0.764</td>
+<td style="text-align: right;">0.790</td>
+<td style="text-align: right;">0.441</td>
+<td style="text-align: right;">0.479</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Static degree</td>
+<td style="text-align: right;">0.429</td>
+<td style="text-align: right;">0.671</td>
+<td style="text-align: right;">0.162</td>
+<td style="text-align: right;">0.290</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>Adaptive degree</strong></td>
+<td style="text-align: right;"><strong>0.253</strong></td>
+<td style="text-align: right;"><strong>0.645</strong></td>
+<td style="text-align: right;"><strong>0.132</strong></td>
+<td style="text-align: right;"><strong>0.229</strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sampled betweenness</td>
+<td style="text-align: right;">0.465</td>
+<td style="text-align: right;">0.661</td>
+<td style="text-align: right;">0.191</td>
+<td style="text-align: right;">0.295</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Cross-community degree</td>
+<td style="text-align: right;">0.467</td>
+<td style="text-align: right;">0.678</td>
+<td style="text-align: right;">0.196</td>
+<td style="text-align: right;">0.308</td>
+</tr>
+</tbody>
+</table>
+<p><strong>H1 supported descriptively.</strong> In both Twitch graphs,
+deleting by degree causes much more fragmentation than random deletion
+at matched removal fractions. At 20% static-degree removal, the retained
+LCC is 0.429 for ENGB and 0.671 for DE, compared with 0.764 and 0.790
+under random removal. This is a strong property of the sampled
+topology.</p>
+<p><strong>H2 partly supported.</strong> Adaptive degree attack gives
+lower AUC than static degree attack for both graphs and produces a
+particularly pronounced collapse in ENGB. Approximate betweenness
+removal is competitive but does not globally outperform degree-based
+removal in AUC; no theoretical law guarantees that it must.
+External-community-degree targeting is also less destructive than
+adaptive degree targeting in this study. Because betweenness is sampled,
+its ranking may change with a larger source sample.</p>
+<p><strong>H3 observed but not causally identified.</strong> The
+original DE graph retains substantially larger components under the
+specified attacks than ENGB. However, DE’s average degree is 32.25
+compared with 9.91 for ENGB, making simple attribution to particular
+hubs or modules inappropriate. We investigate this caveat using two more
+controlled comparisons in Section 10.</p>
+<div class="pb">
+
+</div>
+<h1 id="null-model-and-density-sensitivity">10. Null Model and Density
+Sensitivity</h1>
+<h2 id="degree-preserving-random-rewiring">10.1 Degree-preserving random
+rewiring</h2>
+<p>To ask how much the exact wiring adds beyond the observed degree
+sequence, we generate three randomized graphs per language using
+simple-edge swaps. Each swap preserves the degree of every node exactly
+(verified in code) while altering who connects to whom; it may
+disconnect previously connected graphs. We then apply the original
+<strong>static degree ranking</strong>, which is still valid because
+each node’s degree is unchanged.</p>
+<table>
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Metric</th>
+<th style="text-align: right;">ENGB actual</th>
+<th style="text-align: right;">ENGB rewired (mean, 3)</th>
+<th style="text-align: right;">DE actual</th>
+<th style="text-align: right;">DE rewired (mean, 3)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Static-degree attack AUC</td>
+<td style="text-align: right;">0.162</td>
+<td style="text-align: right;">0.172</td>
+<td style="text-align: right;">0.290</td>
+<td style="text-align: right;">0.282</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">LCC after 20% removal</td>
+<td style="text-align: right;">0.429</td>
+<td style="text-align: right;">0.467</td>
+<td style="text-align: right;">0.671</td>
+<td style="text-align: right;">0.692</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Mean local clustering</td>
+<td style="text-align: right;">0.131</td>
+<td style="text-align: right;">~0.032</td>
+<td style="text-align: right;">0.201</td>
+<td style="text-align: right;">~0.140</td>
+</tr>
+</tbody>
+</table>
+<p>Despite strong clustering reductions, degree-preserving rewiring
+produces AUCs of similar magnitude to the observed graphs. This suggests
+that degree heterogeneity and the hub-removal order explain substantial
+aspects of the attack curves, while other topological patterns also
+matter. These are <strong>three descriptive null replicates, not a
+formal statistical significance test</strong>. Some ENGB surrogates
+became disconnected before removals; reporting their initial giant
+component explicitly prevents ignoring this distinction.</p>
+<h2 id="matching-mean-degree-through-edge-thinning">10.2 Matching mean
+degree through edge thinning</h2>
+<p>Because DE is much denser, we create eight new DE graphs by uniformly
+sampling approximately 47,080 of its edges without replacement,
+preserving its <strong>9,498 nodes</strong> but matching the ENGB
+average degree of approximately 9.91. We then recompute static degree
+and random-removal curves (six random permutations per thinned graph).
+Average initial LCC drops to <strong>0.899</strong>; many isolated nodes
+appear as a result of thinning. Mean static-degree AUC is
+<strong>0.142</strong> with an LCC of <strong>0.367</strong> at 20%
+removal; mean random AUC is <strong>0.405</strong>.</p>
+<p>This is a <strong>sensitivity experiment, not a fair causal test of
+language or of density alone</strong>. Uniform thinning modifies local
+clustering, node degrees and component structure simultaneously, and the
+thinned graphs do not begin fully connected. Nevertheless, the large
+change in robustness shows that the initial ENGB–DE difference is
+heavily confounded by network connectivity levels, and simplistic
+explanations about one language group being inherently more robust are
+unwarranted.</p>
+<div class="pb">
+
+</div>
+<h1 id="discussion-limitations-and-conclusions">11. Discussion,
+Limitations and Conclusions</h1>
+<p><strong>Summary.</strong> The empirical Twitch graphs exhibit
+heterogeneous degrees, nontrivial local clustering, negative degree
+assortativity and detectable community structure. Neither ER nor
+standard BA reproduces the observed clustering, while BA only partly
+captures the broad degree variability. Random account removals preserve
+connectivity substantially better than targeted removal. Recomputing
+degree during deletion is a particularly strong fragmentation strategy.
+The unmodified German graph retains a larger LCC under the chosen
+fractions, but its much greater mean degree strongly affects any
+interpretation of that contrast.</p>
+<p><strong>Limitations.</strong> (1) The datasets are <strong>May 2018
+static snapshots</strong>, not longitudinal ties; no growth, fitness or
+preferential attachment mechanism is identified from time series. (2)
+The source is a sampled mutual-friendship topology, not observed
+interaction flows. (3) Missing ties and node-selection effects may
+change computed centralities and degree tails. (4) Shortest paths and
+diameter are sampled/partially bounded, and betweenness ranks are
+approximate. (5) A fitted Louvain partition is not a validated
+sociological group. (6) Three model/null realizations and 24 random
+failure permutations are suitable for a course investigation but
+insufficient for strong probabilistic generalization. (7) The two
+languages differ in network size, edge count and degree distribution, so
+a language effect cannot be isolated from those factors. (8) The
+analysis measures connectivity, not platform availability, monetary
+impact, information diffusion or real account vulnerabilities.</p>
+<p><strong>Possible extensions.</strong> A larger ensemble of
+degree-preserving nulls, multiple Louvain seeds/resolution values,
+increasing betweenness sample sizes and alternative degree-matched
+sampling designs could test numerical stability. If genuine temporal
+snapshots become available, attachment and aging processes could be
+estimated rather than inferred from a single heavy-tailed plot.
+Robustness to edge deletion and simulated link redundancy could extend
+the current focused node-removal question.</p>
+<p><strong>Conclusion.</strong> The most defensible finding is about the
+specified mathematical experiment: under equal removal fractions,
+strategic deletion of important accounts fragments the two empirical
+friendship graphs more quickly than random deletion, and an adaptive
+degree strategy is particularly destructive. How strongly this applies
+to real Twitch behavior remains an open question. The results support
+the broader network science lesson that structural measures and
+mechanistic explanations must be distinguished.</p>
+<h2 id="references-and-attribution">References and attribution</h2>
+<ol type="1">
+<li>Stanford Network Analysis Project, <em>Twitch Social Networks</em>,
+https://snap.stanford.edu/data/twitch-social-networks.html (source of
+the six language networks).</li>
+<li>Rozemberczki, B., Allen, C. and Sarkar, R. (2019). <em>Multi-scale
+Attributed Node Embedding</em>. arXiv:1909.13021 (credited in the Twitch
+archive).</li>
+<li>Barabási, A.-L. (2016), <em>Network Science</em>, Cambridge
+University Press / online textbook (course reference).</li>
+<li>Blondel, V. D., Guillaume, J.-L., Lambiotte, R. and Lefebvre, E.
+(2008). Fast unfolding of communities in large networks. <em>Journal of
+Statistical Mechanics</em>, P10008.</li>
+<li>ELTE Network Science (2026), <em>Network Science Project Work, 2026
+Fall</em> (provided instructor requirements).</li>
+</ol>
+<p><strong>Reproduction / AI-use statement:</strong> Analysis code,
+experimental settings and results are in the companion repository. See
+<code>AI_DISCLOSURE.md</code>. This is an AI-assisted draft that
+requires final independent team review; replace the team-name
+placeholder before submission.</p>
+</body>
+</html>

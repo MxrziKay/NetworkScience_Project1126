@@ -1,0 +1,2 @@
+network,nodes,edges,mean_degree,density,max_degree,degree_cv,avg_clustering,transitivity,degree_assortativity,connected_components,lcc_fraction,n_communities,modularity,cross_community_edge_fraction,sampled_path_length,sampled_path_SE,diameter_lower_bound,source_count
+DE,9498,153138,32.2463676563487,0.0033954267301620203,4259,2.6296773880819497,0.20088572669322824,0.0464708891573653,-0.11517320844827326,1,1.0,10,0.2944971508142883,0.5503663362457392,2.805677121722649,0.04918240654670098,7,64

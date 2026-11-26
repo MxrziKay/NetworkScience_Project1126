@@ -1,0 +1,7 @@
+language,raw_edge_rows,raw_user_rows,duplicate_user_rows,raw_self_loops,raw_duplicate_directed_edge_rows,clean_nodes,clean_edges
+ENGB,35324,7126,0,0,0,7126,35324
+DE,153138,9498,0,0,0,9498,153138
+ES,59382,4648,0,0,0,4648,59382
+FR,112666,6551,2,0,0,6549,112666
+PTBR,31299,1912,0,0,0,1912,31299
+RU,37304,4385,0,0,0,4385,37304

@@ -1,0 +1,17 @@
+{
+  "seed": 42,
+  "languages_primary": [
+    "ENGB",
+    "DE"
+  ],
+  "random_trials": 24,
+  "betweenness_sampled_sources": 96,
+  "model_repetitions": 3,
+  "null_repetitions": 3,
+  "sampled_shortest_paths_sources": 64,
+  "null_swaps_per_graph": "2 * number_of_edges",
+  "model_and_null_clustering": "estimated via 30,000 sampled wedges per graph",
+  "empirical_clustering": "exact nx.average_clustering",
+  "networkx_version": "3.6.1",
+  "note": "Snapshot 2018, undirected unweighted networks. Noncausal structural experiment."
+}
