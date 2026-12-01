@@ -1,7 +1,7 @@
 # Structural Analysis and Robustness of Twitch Social Networks
 
 **ELTE Data Science MSc — Network Science, Fall 2026**  
-**Team members:** [FILL IN NAMES AND STUDENT IDS]  
+**Team members:** Berat Göktaş, Krász Márton  
 **Research question:** *How do degree heterogeneity, community organization and the targeting rule shape the structural vulnerability of English- and German-language Twitch friendship networks?*
 
 ## Project at a glance
